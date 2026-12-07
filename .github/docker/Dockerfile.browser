@@ -1,5 +1,5 @@
 # The image tag owns both browser binaries and the matching driver version.
-FROM mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+FROM mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
 WORKDIR /browser
 COPY .github/docker/Dockerfile.browser /tmp/browser.Dockerfile
 RUN version=$(sed -n 's|^FROM mcr.microsoft.com/playwright:v\([^@]*\)-noble@.*|\1|p' /tmp/browser.Dockerfile) \
