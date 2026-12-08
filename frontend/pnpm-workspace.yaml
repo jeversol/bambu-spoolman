@@ -5,7 +5,7 @@ engineStrict: true
 pmOnFail: ignore
 
 overrides:
-  # GHSA-ghv9-86vm-4v8m. Keep until the lint dependencies resolve a patched version.
-  "cross-spawn@7": "7.1.0"
+  # GHSA-ghv9-86vm-4v8m and GHSA-w3gc-668g-rf8f. Keep until lint dependencies resolve a patched version.
+  "cross-spawn@7": "7.1.2"
   # CVE-2026-118764. Keep until the lint dependencies adopt minimatch 11.
   "minimatch@10": "11.0.10"
