@@ -12,7 +12,12 @@ FROM python_base AS runtime_base
 
 # Keep the security floor while allowing maintained repository revisions.
 RUN apk add --no-cache \
+        'busybox>=1.37.0-r32' \
+        'busybox-binsh>=1.37.0-r32' \
+        'libcrypto3>=3.5.10-r0' \
+        'libssl3>=3.5.10-r0' \
         'libuuid>=2.42.3-r0' \
+        'ssl_client>=1.37.0-r32' \
         su-exec \
     && addgroup -S -g 10001 bambu-spoolman \
     && adduser -S -D -H -u 10001 -G bambu-spoolman bambu-spoolman \
