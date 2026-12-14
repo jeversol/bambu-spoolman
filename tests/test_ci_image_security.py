@@ -65,8 +65,13 @@ class ImageSecurityWorkflowTests(unittest.TestCase):
         self.assertIn("absolute gate", summary)
 
     def test_available_base_preserves_differential_policy(self):
-        report = image_report(finding(), os_family="debian", os_version="13")
+        report = image_report(
+            finding(FixedVersion="24.22.2-r0"), os_family="debian", os_version="13"
+        )
         result, summary = self.run_gate(report, outcome="success", baseline=report)
+        self.assertIn("::warning title=Image release readiness::", result.stdout)
+        self.assertIn("New: 0, inherited: 1.", result.stdout)
+        self.assertIn("nodejs 24.22.1-r0 (fix: 24.22.2-r0)", result.stdout)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("PR comparison", summary)
         self.assertIn("Existing: 1", summary)

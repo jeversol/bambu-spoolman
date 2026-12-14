@@ -158,6 +158,9 @@ jobs:
           elif [ "$EVENT_NAME" = pull_request ]; then
             echo 'Baseline image unavailable; enforcing the absolute candidate vulnerability gate.' >> "$GITHUB_STEP_SUMMARY"
           fi
+          if [ "$EVENT_NAME" = pull_request ]; then
+            set -- "$@" --pr-annotation
+          fi
           python3 scripts/compare_image_vulnerabilities.py \
             "$RUNNER_TEMP/security-reports/candidate.json" "$@" \
             --summary "$GITHUB_STEP_SUMMARY"

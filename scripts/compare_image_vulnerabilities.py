@@ -3,7 +3,7 @@
 import argparse
 import json
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 # Accept both image families when comparing candidates and historical baselines.
@@ -19,6 +19,7 @@ class Finding:
     version: str
     advisory: str
     severity: str
+    fixed_version: str = field(compare=False)
 
 
 @dataclass(frozen=True)
@@ -124,6 +125,7 @@ def parse_report(data):
                     version,
                     advisory,
                     severity,
+                    vulnerability.get("FixedVersion") or "no fix listed",
                 )
             )
     if not {os_family, "node-pkg", "python-pkg"}.issubset(scanned_types):
@@ -142,11 +144,34 @@ def compare_reports(candidate, baseline=None):
     }
 
 
+def image_annotation(candidate, comparison, baseline):
+    title = "title=Image release readiness"
+    if not candidate.findings:
+        return f"::notice {title}::Candidate passes the image vulnerability gate."
+
+    verdict = "Publication blocked by the image gate."
+    if baseline is not None:
+        new = len(comparison["introduced"])
+        inherited = len(comparison["existing"])
+        verdict += f" New: {new}, inherited: {inherited}."
+    packages = sorted(
+        {
+            f"{finding.package} {finding.version} (fix: {finding.fixed_version})"
+            for finding in candidate.findings
+        }
+    )
+    message = verdict + " " + ", ".join(packages)
+    # Escape workflow-command data sourced from the scan report.
+    message = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    return f"::warning {title}::{message}"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("candidate", type=Path)
     parser.add_argument("--baseline", type=Path)
     parser.add_argument("--summary", type=Path)
+    parser.add_argument("--pr-annotation", action="store_true")
     args = parser.parse_args()
     try:
         candidate = parse_report(json.loads(args.candidate.read_text()))
@@ -167,6 +192,8 @@ def main():
                 lines.append(f"- {json.dumps(finding.__dict__, sort_keys=True)}")
         if comparison["existing"]:
             lines += ["", "Existing findings remain tracked and still block releases."]
+        if args.pr_annotation:
+            print(image_annotation(candidate, comparison, baseline))
         status = int(bool(comparison["introduced"]))
     except (OSError, ValueError) as error:
         lines = [f"Image vulnerability check failed: {error}"]
