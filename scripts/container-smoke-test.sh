@@ -6,6 +6,7 @@ image=${1:-bambu-spoolman:ci}
 repository_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 container_id=""
 volume=""
+printer_access_code=smoke-only-printer-credential
 
 cleanup() {
     if [ -n "$container_id" ]; then
@@ -32,7 +33,7 @@ container_id=$(docker run --detach \
     --volume "$volume:/config" \
     --env PRINTER_IP=127.0.0.1 \
     --env PRINTER_SERIAL=container-smoke-test \
-    --env PRINTER_ACCESS_CODE=unused \
+    --env "PRINTER_ACCESS_CODE=$printer_access_code" \
     --env SPOOLMAN_URL=http://127.0.0.1:50053 \
     "$image")
 
@@ -66,8 +67,12 @@ stop_gracefully() {
         echo "Container failed graceful shutdown: $state" >&2
         exit 1
     fi
-    docker logs "$container_id" 2>&1 | grep -q 'event=container_shutdown_complete'
-    docker logs "$container_id" 2>&1 | grep -q 'event=tracker_shutdown_complete'
+    logs=$(docker logs "$container_id" 2>&1)
+    case "$logs" in
+        *"$printer_access_code"*) echo "Printer credential appeared in container logs" >&2; exit 1 ;;
+    esac
+    printf '%s\n' "$logs" | grep -q 'event=container_shutdown_complete'
+    printf '%s\n' "$logs" | grep -q 'event=tracker_shutdown_complete'
 }
 
 docker build --file "$repository_root/.github/docker/Dockerfile.browser" --tag bambu-spoolman:browser-smoke "$repository_root"

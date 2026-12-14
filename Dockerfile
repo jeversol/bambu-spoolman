@@ -17,6 +17,7 @@ RUN apk add --no-cache \
         'libcrypto3>=3.5.10-r0' \
         'libssl3>=3.5.10-r0' \
         'libuuid>=2.42.3-r0' \
+        'sqlite-libs>=3.54.1-r0' \
         'ssl_client>=1.37.0-r32' \
         su-exec \
     && addgroup -S -g 10001 bambu-spoolman \

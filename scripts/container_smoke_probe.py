@@ -21,11 +21,19 @@ def probe(expected_spool):
         with socket.socket() as probe_socket:
             probe_socket.settimeout(0.2)
             assert probe_socket.connect_ex(("127.0.0.1", port)) != 0
-    with urllib.request.urlopen(
-        f"http://{os.environ['HOSTNAME']}:3000/api/v1/settings", timeout=2
-    ) as response:
-        assert json.load(response)["trays"]["0"] == expected_spool
-        assert response.headers["Cache-Control"] == "no-store"
+    for endpoint in ("settings", "printer", "info"):
+        with urllib.request.urlopen(
+            f"http://{os.environ['HOSTNAME']}:3000/api/v1/{endpoint}", timeout=2
+        ) as response:
+            body = response.read()
+            credential = os.environ["PRINTER_ACCESS_CODE"]
+            assert credential.encode() not in body, (
+                f"Printer credential in {endpoint} response"
+            )
+            assert credential not in str(response.headers)
+            if endpoint == "settings":
+                assert json.loads(body)["trays"]["0"] == expected_spool
+                assert response.headers["Cache-Control"] == "no-store"
     assert os.stat("/proc/1").st_uid == 10001
     assert os.statvfs("/app").f_flag & os.ST_RDONLY
     with open("/proc/1/status") as status_file:
