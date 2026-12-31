@@ -5,6 +5,7 @@ import unittest
 import zipfile
 from unittest.mock import Mock, call, patch
 
+from bambu_spoolman.broker.checkpoint import get_checkpoint_metadata
 from bambu_spoolman.broker.filament_accounting import plan_layer_usage
 from bambu_spoolman.broker.filament_usage_tracker import FilamentUsageTracker
 from bambu_spoolman.gcode.parser import evaluate_gcode
@@ -564,6 +565,55 @@ class FilamentUsageTrackerLayerTests(unittest.TestCase):
         self.assertEqual(
             self.tracker.spoolman_client.consume_spool.call_args_list,
             [call(10, length=20), call(11, length=30)],
+        )
+
+    @patch("bambu_spoolman.broker.filament_usage_tracker.load_settings")
+    def test_refill_finishes_after_empty_tray_mapping_disappears(self, settings):
+        trays = {"0": 10, "1": 11}
+        settings.return_value = {"trays": trays}
+        tracker = self.tracker
+        del tracker._spend_filament_for_layer
+        tracker.using_ams = True
+        tracker.ams_mapping = [0]
+        tracker.ams_mapping_history = [{"layer": 0, "mapping": [0]}]
+
+        def status(**fields):
+            tracker.on_message(None, {"print": {"command": "push_status", **fields}})
+
+        status(gcode_state="RUNNING", layer_num=0, ams={"tray_now": "0"})
+        status(ams={"tray_now": "255"})
+        del trays["0"]
+        status(ams={"tray_now": "1"})
+        status(layer_num=1)
+        status(gcode_state="FINISH")
+
+        self.assertEqual(
+            tracker.spoolman_client.consume_spool.call_args_list,
+            [call(10, length=10), call(11, length=20)],
+        )
+        self.assertIsNone(tracker.active_model)
+        self.assertIsNone(tracker._retry_timer)
+
+    @patch("bambu_spoolman.broker.filament_usage_tracker.load_settings")
+    def test_split_layer_uses_checkpointed_spool_after_slot_reused(self, settings):
+        settings.return_value = {"trays": {"0": 10, "1": 11}}
+        tracker = self.tracker
+        del tracker._spend_filament_for_layer
+        tracker.active_model = evaluate_gcode("M620 S0\nM83\nG1 E2\nG1 X1\nG1 E3\n")
+        tracker.using_ams = True
+        tracker.ams_mapping = [0]
+        tracker.ams_mapping_history = [{"layer": 0, "mapping": [0]}]
+        tracker._handle_status_updates({"ams": {"tray_now": "0"}}, 0)
+        tracker._handle_status_updates(
+            {"ams": {"tray_now": "1"}, "mc_print_line_number": 4}, 0
+        )
+
+        settings.return_value = {"trays": {"0": 12, "1": 11}}
+        tracker.ams_mapping_history = get_checkpoint_metadata()["ams_mapping_history"]
+        self.assertTrue(tracker._spend_filament_for_layer(0))
+        self.assertEqual(
+            tracker.spoolman_client.consume_spool.call_args_list,
+            [call(10, length=2), call(11, length=3)],
         )
 
     def test_line_position_splits_refill_usage_within_a_layer(self):

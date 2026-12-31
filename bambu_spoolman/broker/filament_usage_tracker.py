@@ -2,6 +2,7 @@ import os
 import re
 import threading
 import time
+from itertools import pairwise
 
 from loguru import logger
 
@@ -288,6 +289,7 @@ class FilamentUsageTracker:
                 self.ams_mapping_history = [
                     {"layer": 0, "mapping": list(self.ams_mapping)}
                 ]
+                self._remember_mapped_spools(load_settings().get("trays", {}))
                 logger.info(
                     "event=print_ams_mapping task_id={} using_ams=true mapping={}",
                     self.task_id,
@@ -597,9 +599,37 @@ class FilamentUsageTracker:
             task_id=self.task_id,
             stopped=self._is_stopping,
         )
-        return delivery.deliver_layer(
-            layer, segment_usage, load_settings().get("trays", {})
-        )
+        trays = self._trays_for_layer(layer)
+        return delivery.deliver_layer(layer, segment_usage, trays)
+
+    def _trays_for_layer(self, layer):
+        trays = dict(load_settings().get("trays", {}))
+        if not self.using_ams or not self.ams_mapping_history:
+            return trays
+
+        self._remember_mapped_spools(trays)
+        # RFID sync can clear or reuse an empty slot before its last layer
+        # is delivered. Walk back through refills to restore the spool that
+        # left each slot, including the pre-switch part of a split layer.
+        for after, before in pairwise(reversed(self.ams_mapping_history)):
+            if after["layer"] < layer or (
+                after["layer"] == layer and after.get("line") is None
+            ):
+                continue
+            for tray in set(before["mapping"]) - set(after["mapping"]):
+                spool = before.get("spools", {}).get(str(tray))
+                if spool is not None:
+                    trays[str(tray)] = spool
+        return trays
+
+    def _remember_mapped_spools(self, trays):
+        # Keep the last known IDs with their checkpointed mapping, even if
+        # an unload status arrives before the replacement tray is reported.
+        entry = self.ams_mapping_history[-1]
+        for tray in entry["mapping"]:
+            key = str(tray)
+            if trays.get(key) is not None:
+                entry.setdefault("spools", {})[key] = trays[key]
 
     def _mapping_for_layer(self, layer):
         return self._mapping_for_position(layer)
@@ -669,6 +699,8 @@ class FilamentUsageTracker:
             )
             self.active_logical_filament = logical_filament
             self.last_active_tray = tray
+            if changed and self.ams_mapping_history:
+                self._remember_mapped_spools(load_settings().get("trays", {}))
             return changed
 
         if not getattr(self, "print_started", False):
@@ -732,6 +764,7 @@ class FilamentUsageTracker:
             history[-1] = transition
         else:
             history.append(transition)
+        self._remember_mapped_spools(load_settings().get("trays", {}))
         self.ams_mapping = current_mapping
         self.active_logical_filament = logical_filament
         self.last_active_tray = tray
