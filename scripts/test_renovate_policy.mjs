@@ -21,7 +21,6 @@ const { mergeChildConfig } = await load('config/utils.js');
 const { applyPackageRules } = await load('util/package-rules/index.js');
 const { checkMinimumReleaseAge } = await load('util/minimum-release-age.js');
 const { filterVersions } = await load('workers/repository/process/lookup/filter.js');
-const { applyVulnerabilityFixFilter } = await load('workers/repository/process/lookup/vulnerability.js');
 const { detectVulnerabilityAlerts } = await load('workers/repository/init/vulnerability.js');
 const { setPlatformApi } = await load('modules/platform/index.js');
 const { default: platforms } = await load('modules/platform/api.js');
@@ -183,60 +182,22 @@ await scenario('prereleases stay in the chosen compatibility minor and out of pr
   assert.deepEqual(filterVersions(compatibility, '3.15.0a1-alpine3.24', undefined, releases, versioning('docker')).map((r) => r.version),
     ['3.15.0rc1-alpine3.24', '3.15.0-alpine3.24']);
 });
-await scenario('real GitHub alerts override grouping, schedules, age and automerge at every severity', async () => {
-  for (const severity of ['low', 'moderate', 'high', 'critical']) {
-    platforms.set('github', { getVulnerabilityAlerts: async () => [{
-      security_vulnerability: { package: { ecosystem: 'npm', name: 'react' },
-        first_patched_version: { identifier: '1.0.1' }, severity },
-      security_advisory: { identifiers: [], summary: 'Fixture', description: 'Fixture', severity },
-    }] });
-    setPlatformApi('github');
-    const policy = await detectVulnerabilityAlerts(config);
-    const update = await effective({ depName: 'react', packageName: 'react' }, policy);
-    assert.equal(update.isVulnerabilityAlert, true);
-    assert.equal(update.vulnerabilityFixVersion, '1.0.1');
-    assert.equal(update.minimumReleaseAge, null);
-    assert.equal(checkMinimumReleaseAge(update, recent).isPending, false);
-    assert.equal(update.automerge, false);
-    assert.equal(update.groupName, null);
-    assert.deepEqual(update.schedule, []);
-    assert.equal(update.updateNotScheduled, true);
-    assert.equal(update.dependencyDashboardApproval, false);
-    assert.equal(update.prConcurrentLimit, 0);
-    assert.deepEqual(update.labels, ['security']);
-    assert.equal(update.vulnerabilityFixStrategy, 'lowest');
-    const selected = applyVulnerabilityFixFilter(update, {}, versioning('npm'),
-      ['1.0.0', '1.0.1', '1.1.0'].map((version) => ({ version })));
-    assert.deepEqual(selected.releases.map((release) => release.version), ['1.0.1']);
-    assert.equal((await applyPackageRules(update)).minimumReleaseAge, null);
-    const result = await branchesFor(routineDependencies, policy);
-    assert.deepEqual(result.branchList.toSorted(),
-      ['renovate/npm-react-vulnerability', 'renovate/weekly-maintenance']);
-    const security = result.branches.find((branch) => branch.isVulnerabilityAlert);
-    assert.equal(security.prConcurrentLimit, 0);
-    assert.equal(security.updateNotScheduled, true);
-    assert.deepEqual(security.schedule, []);
-    assert.equal(security.upgrades.length, 1);
-  }
-});
-await scenario('a major security fix bypasses approval, age and weekly scheduling', async () => {
+await scenario('Dependabot owns security PRs while Renovate keeps routine updates weekly', async () => {
+  assert.equal(config.vulnerabilityAlerts.enabled, false);
   platforms.set('github', { getVulnerabilityAlerts: async () => [{
-    security_vulnerability: { package: { ecosystem: 'actions', name: 'renovatebot/pre-commit-hooks' },
-      first_patched_version: { identifier: '45.0.0' }, severity: 'high' },
+    security_vulnerability: { package: { ecosystem: 'npm', name: 'react' },
+      first_patched_version: { identifier: '1.0.1' }, severity: 'high' },
     security_advisory: { identifiers: [], summary: 'Fixture', description: 'Fixture', severity: 'high' },
   }] });
   setPlatformApi('github');
   const policy = await detectVulnerabilityAlerts(config);
-  const update = await effective({ manager: 'pre-commit', datasource: 'github-tags',
-    depName: 'renovatebot/pre-commit-hooks', packageName: 'renovatebot/pre-commit-hooks',
-    currentVersion: '44.133.0', currentValue: '44.133.0', updateType: 'major' }, policy);
-  assert.equal(update.isVulnerabilityAlert, true);
+  const update = await effective({ depName: 'react', packageName: 'react' }, policy);
+  assert.ok(!update.isVulnerabilityAlert);
+  assert.equal(update.minimumReleaseAge, '7 days');
+  assert.deepEqual(update.schedule, weeklySchedule);
   assert.equal(update.automerge, false);
-  assert.equal(update.minimumReleaseAge, null);
-  assert.deepEqual(update.schedule, []);
-  assert.equal(update.updateNotScheduled, true);
-  assert.equal(update.dependencyDashboardApproval, false);
-  assert.equal(update.groupName, null);
+  const result = await branchesFor(routineDependencies, policy);
+  assert.deepEqual(result.branchList, ['renovate/weekly-maintenance']);
 });
 await scenario('one routine PR respects the weekly window, branch protection and CI', async () => {
   assert.equal(config.prConcurrentLimit, 1);

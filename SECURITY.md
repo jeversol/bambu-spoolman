@@ -63,11 +63,15 @@ crosses another security boundary.
 
 ## Dependency Vulnerability Enforcement
 
-Dependabot supplies vulnerability alerts, and Renovate is the only automated
-dependency-update pull-request generator. Renovate alone controls release age
-and security-update age exceptions; pnpm's minimum-release-age check remains
-disabled. Dependabot security updates remain disabled to prevent duplicate PRs.
-Renovate vulnerability updates require human review rather than automerge.
+Dependabot alerts and security updates are enabled in GitHub repository
+settings. Dependabot opens security PRs for supported fixes, including
+eligible transitive dependencies. These PRs follow the same CI and human
+review requirements as other dependency changes. If an alert has no PR,
+check Dependabot's update errors and resolve any blocked upgrade manually.
+
+Renovate groups routine updates into a weekly PR. Its seven-day cooldown
+for timestamped releases applies to routine updates only. Renovate's
+vulnerability PRs and pnpm's minimum-release-age check are disabled.
 
 ### Pull requests
 
