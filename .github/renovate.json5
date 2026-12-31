@@ -15,21 +15,8 @@
   minimumReleaseAge: null,
   minimumReleaseAgeBehaviour: 'timestamp-required',
   internalChecksFilter: 'strict',
-  // Dependabot supplies intelligence; Renovate alone creates update PRs.
-  // Supported security fixes bypass routine gates and require human review.
-  // Lockfile-only transitive vulnerabilities may still need a manual fix.
-  vulnerabilityAlerts: {
-    enabled: true,
-    minimumReleaseAge: null,
-    schedule: [],
-    updateNotScheduled: true,
-    dependencyDashboardApproval: false,
-    labels: ['security'],
-    prCreation: 'immediate',
-    rangeStrategy: 'update-lockfile',
-    vulnerabilityFixStrategy: 'lowest',
-    automerge: false,
-  },
+  // GitHub's repository-level Dependabot security updates own security PRs.
+  vulnerabilityAlerts: { enabled: false },
   // Renovate cannot combine full lockfile refreshes with dependency updates.
   // The weekly batch updates relevant locks, not the whole transitive graph.
   lockFileMaintenance: {
